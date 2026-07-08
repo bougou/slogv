@@ -66,7 +66,17 @@ func main() {
 
 ### `VerboseLogger(logger *slog.Logger, level slog.Level) *verboseLogger`
 
-包装 `slog.Logger` 并支持 `V(n)`。参数 `level` 是当前 logger 的 **最低详细度阈值** — 当 `V(7)` 的 7 高于当前阈值时，该调用会被丢弃。
+包装 `slog.Logger` 并支持 `V(n)`。参数 `level` 是当前 logger 的 **初始最低详细度阈值** — 当 `V(7)` 的 7 高于当前阈值时，该调用会被丢弃。
+
+`VerboseLogger` 会分配独立的 `slog.LevelVar` 作为阈值，与 handler 的 `HandlerOptions.Level` **互不影响**。适用于两层过滤：handler 设为可能输出的最大详细度，在 wrapper 上调节运行时有效详细度（类似 klog 的 `-v`）。
+
+### `VerboseLoggerWith(logger *slog.Logger, threshold *slog.LevelVar) *verboseLogger`
+
+同样提供 `V(n)` 包装，但使用已有的 `*slog.LevelVar` 作为阈值，不再内部分配。`threshold` 不能为 nil — 若没有现成的 `LevelVar`，请使用 `VerboseLogger`；传入 nil 会 panic。
+
+**共享同一级别（一个开关）：** 将**同一个** `*slog.LevelVar` 指针同时传给 `HandlerOptions.Level` 和 `VerboseLoggerWith`。此时 `SetLevel` 与 `LevelVar.Set` 会同时更新 handler 过滤和 `V()` 阈值。
+
+**独立级别（两层过滤）：** 若 `threshold` 与 handler 使用的不是同一个 `LevelVar`，行为与 `VerboseLogger` 相同，需要分别修改两处级别。
 
 返回值支持：
 
@@ -78,14 +88,23 @@ func main() {
 | `SetLevel(level slog.Level)` | 运行时修改 `V()` 阈值 |
 | 所有 `*slog.Logger` 方法 | 如 `Info`、`Debug`、`Warn`、`Error` |
 
+### 如何选择 `VerboseLogger` 与 `VerboseLoggerWith`
+
+| 构造函数 | 阈值存储 | 典型场景 |
+|----------|----------|----------|
+| `VerboseLogger(..., level)` | 内部分配新的 `LevelVar` | 两层过滤：handler 设上限，wrapper 上运行时调 `-v` |
+| `VerboseLoggerWith(..., &level)` | 使用传入的 `*slog.LevelVar` | 与 handler 共享同一指针时，一个开关控制全部 |
+
 ### 两层过滤
 
-日志要真正输出，需**同时**通过两层过滤：
+使用 `VerboseLogger` 时，日志要真正输出，需**同时**通过两层过滤：
 
 1. **Handler 级别**（`slog.HandlerOptions.Level`）— 配置在底层 `slog` handler 上
 2. **VerboseLogger 阈值** — 通过 `VerboseLogger(..., level)` 或 `SetLevel` 配置
 
-常见做法：将 handler 级别设为可能输出的最大详细度，用 `VerboseLogger` 阈值控制运行时实际详细度（类似 klog 的 `-v` 参数）。
+常见做法：将 handler 级别设为可能输出的最大详细度，用 `VerboseLogger` 阈值控制运行时实际详细度。
+
+使用 `VerboseLoggerWith` 且与 handler **共享**同一 `*slog.LevelVar` 时，两层检查读取同一值，一个级别即可控制全部输出。wrapper 上的 `SetLevel` 与对共享变量的 `LevelVar.Set` 效果相同。
 
 ## 示例
 

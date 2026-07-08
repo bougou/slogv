@@ -58,3 +58,24 @@ func ExampleVerboseLogger_setLevel() {
 	// Output:
 	// level=DEBUG-3 msg="shown after level change"
 }
+
+func ExampleVerboseLoggerWith() {
+	var buf bytes.Buffer
+	var level slog.LevelVar
+	level.Set(slogv.Verbose(8))
+	slogger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
+		Level:       &level,
+		ReplaceAttr: removeTimeAttr,
+	}))
+	logger := slogv.VerboseLoggerWith(slogger, &level)
+
+	logger.V(7).Info("shown at V8")
+	logger.SetLevel(slogv.Verbose(6))
+	logger.V(7).Info("hidden after unified level change")
+	logger.V(6).Info("shown at V6")
+
+	fmt.Print(buf.String())
+	// Output:
+	// level=DEBUG-3 msg="shown at V8"
+	// level=DEBUG-2 msg="shown at V6"
+}
